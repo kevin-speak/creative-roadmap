@@ -32,7 +32,7 @@ Page it to the end. Skip a message whose external URL or Slack file URL already 
 ## STEP 3 — Classify
 
 - `Ref`: the external URL if the message has one (Threads, Instagram, YouTube, Google Doc, Motion); otherwise `https://usespeak.slack.com/files/{sender_user_id}/{file_id}` of its first file.
-- `Category`: `Comptetior` when it names Preply / ePop / Sumabo / 他牌 / 競品; `Winning Iteration` when it is about one of our own ads doing well (SP score, hit ad, SP7+, winning); otherwise `Idea`.
+- `Category`: `Comptetior` when it names Toko / TalkMe / Preply / ePop / Sumabo / 他牌 / 競品; `Winning Iteration` when it is about one of our own ads doing well (SP score, hit ad, SP7+, winning); otherwise `Idea`.
 - `Type`: UGC (real-person testimonial video) · Video (other video) · Motion (animation) · Static (designed still or mockup) · Image (photo or screenshot).
 - `Pillar`: best guess from the 13 options, or leave empty.
 - `Concept`: a short, specific English name, 3–6 words.
