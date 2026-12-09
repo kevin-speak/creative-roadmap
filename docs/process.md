@@ -10,8 +10,8 @@ How a TW/HK creative moves from an idea to an archived learning, who moves it, a
 | 2 | Prioritise | Lead | Set the idea's `Status` to **In progress**. | — |
 | 3 | Plan | Daily sync | Creates one roadmap row per idea (`Reference` = the idea). | Plan |
 | 4 | Produce | Designer / creator owner | Fill the naming fields as they become known, attach files, move the status. | Production |
-| 5 | Hand off | Designer / creator owner | Set **Ready-to-Test**. The daily sync builds the ad name and file name from the naming fields and posts them in #tw-creative, or says which fields are missing. | Ready-to-Test |
-| 6 | Launch | Paid marketer | Upload to Meta using that exact ad name. | Ready-to-Test |
+| 5 | Hand off | Designer / creator owner | Set **Ready-to-Test**. The row's `Ad Name` and `File Name` columns already show the names (or the fields still missing); the daily sync also posts them in #tw-creative. | Ready-to-Test |
+| 6 | Launch | Paid marketer | Upload to Meta using the row's `Ad Name`, adding `_c10:<note>` (e.g. `app-testing`) when the copy needs one. | Ready-to-Test |
 | 7 | Bind | Daily sync (22:00) | Matches the live ad to the row by name, writes the ad ID, stamps the launch date, marks the idea Done. | On Air |
 | 8 | Track | Daily sync (22:00) | SP score, SP status, CPFT, LTV/CAC, spend. Hit ads go to #hit-ads-library. | On Air |
 | 9 | Pause | Paid marketer (in Meta) | The sync notices, stamps the paused date and fills the reason when a rule fits. | Pause |
@@ -22,7 +22,7 @@ Influencer licences skip steps 1–4: a 請求支援 / 廣告上傳 post in #tw-
 
 ## What people fill in
 
-- **Naming fields** (Market, Production Date, Campaign Type, Format, Production Type, Version, Creator Name, Description, Language Pair) — before Ready-to-Test. See [naming-convention.md](naming-convention.md).
+- **Naming fields** (Market, Production Date, Campaign Type, Format, Production Type, Version, Creator Name, Language Pair, Description) — before Ready-to-Test. `Ad Name` fills itself in from them. See [naming-convention.md](naming-convention.md).
 - **Category, Owner, Hook, Element, Product Feature** — whenever known.
 - **Pause reason** — within 7 days of a pause, when no rule filled it.
 

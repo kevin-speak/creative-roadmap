@@ -1,25 +1,32 @@
-"""Speak TW/HK creative naming convention (APAC builder, TW tab, 2026-11).
+"""Speak TW/HK creative naming convention (APAC builder, TW / HK Name Builder tabs).
 
 One creative = ten fields, c1..c10:
 
     c1 country · c2 production date (YYMMDD) · c3 campaign type · c4 format ·
-    c5 production type · c6 version · c7 creator · c8 description ·
-    c9 note (size / spec / stage / OS) · c10 language pair
+    c5 production type · c6 version · c7 creator · c8 language pair ·
+    c9 description · c10 note (size / spec / stage / OS, left off when empty)
 
-    Meta ad name : c1:tw_c2:261116_c3:ongoing_c4:image_c5:creator_c6:original_c7:na_c8:..._c9:_c10:
+    Meta ad name : c1:tw_c2:261123_c3:ongoing_c4:video_c5:inhouse_c6:na_c7:audrey_c8:tw-en_c9:abroad-work-vlog-style
     File name    : same string with "!" instead of ":" (colons are not allowed in file names)
 
-This module parses both the new names and the pre-2026-11 "legacy" names
-(c1 type · c2 media · c3 source · c4 angle · c5 campaign type · c6 creator ·
-c7 elements · c8 descriptor · c9 stage), maps them onto the Notion roadmap
-properties, and builds new names from Notion properties.
+In Notion the `Ad Name` and `File Name` formula columns build the same string
+from the same properties; `from_notion` is the code twin of that formula.
+
+This module also reads two older shapes and maps them onto the Notion roadmap
+properties:
+
+  * the 2026-11-16 draft order (c8 description · c9 note · c10 language pair),
+    which `parse` renumbers into the layout above, and
+  * the pre-2026-11 "legacy" names (c1 type · c2 media · c3 source · c4 angle ·
+    c5 campaign type · c6 creator · c7 elements · c8 descriptor · c9 stage).
 
 Standard library only. CLI:
 
     python3 -m roadmap.naming parse "<ad name>" ["<ad name>" ...]
-    python3 -m roadmap.naming build --market tw --date 2026-11-16 --campaign ongoing \
-        --format image --production creator --version original --creator na \
-        --description "phonespeak-walking-1080x1920" [--note app-testing] [--language tw-en]
+    python3 -m roadmap.naming row '<roadmap row as JSON>' [--note app-testing]
+    python3 -m roadmap.naming build --market tw --date 2026-11-23 --campaign ongoing \
+        --format video --production inhouse --version na --creator Audrey \
+        --language tw-en --description "abroad-work-vlog-style" [--note app-testing]
 """
 from __future__ import annotations
 
@@ -30,17 +37,17 @@ import sys
 
 FIELD_NAMES = {
     1: "country", 2: "production_date", 3: "campaign_type", 4: "format",
-    5: "production_type", 6: "version", 7: "creator", 8: "description",
-    9: "note", 10: "language_pair",
+    5: "production_type", 6: "version", 7: "creator", 8: "language_pair",
+    9: "description", 10: "note",
 }
-REQUIRED = (1, 2, 3, 4, 5, 6, 7, 8)          # c9 and c10 may be empty
+REQUIRED = (1, 2, 3, 4, 5, 6, 7, 8, 9)       # c10 may be empty and is then left off
 
 COUNTRIES = ("tw", "hk", "kr", "jp")
 CAMPAIGN_TYPES = ("promo", "ongoing")
 FORMATS = ("video", "image", "carousel")
-PRODUCTION_TYPES = ("creator", "licensed", "inhouse", "agency", "freelancer", "actor")
-VERSIONS = ("original", "recut", "whitelist", "na")
-LANGUAGE_PAIRS = ("tw-en", "tw-jp")
+PRODUCTION_TYPES = ("creator", "licensed", "inhouse", "agency", "freelancer")
+VERSIONS = ("original", "recut", "whitelisted", "actor", "na")
+LANGUAGE_PAIRS = ("tw-en", "tw-jp", "hk-en", "hk-jp")   # market code + learning language
 
 # Notion option strings (exact) -------------------------------------------------
 MARKET_OPTION = {"tw": "TW 🇹🇼", "hk": "HK 🇭🇰"}
@@ -48,9 +55,11 @@ CAMPAIGN_OPTION = {"promo": "Promo", "ongoing": "Ongoing"}
 FORMAT_OPTION = {"video": "Video", "image": "Image", "carousel": "Carousel"}
 PRODUCTION_OPTION = {
     "creator": "Creator", "licensed": "Licensed", "inhouse": "Inhouse",
-    "agency": "Agency", "freelancer": "Freelancer", "actor": "Actor",
+    "agency": "Agency", "freelancer": "Freelancer",
 }
-LANGUAGE_OPTION = {"tw-en": "TW-EN", "tw-jp": "TW-JP"}
+# Notion "Language Pair" has one option per learning language; the market half of
+# c8 comes from "Market" (an HK row tagged TW-EN is named hk-en).
+LANGUAGE_OPTION = {"en": "TW-EN", "jp": "TW-JP"}
 
 # Legacy c1 (creative type) -> Notion "Legacy Cate."
 LEGACY_CATE = {"static": "Static", "video": "Video", "motion": "Motion", "ugc": "UGC",
@@ -74,11 +83,17 @@ _SPLIT = re.compile(r"_(?=\s*c\d{1,2}[!:])")
 _PART = re.compile(r"\s*c(\d{1,2})[!:](.*)", re.S)
 
 
-def parse(name: str) -> dict:
-    """Parse an ad / file name into {'convention', 'fields', 'errors'}.
+_LANG_SHAPE = re.compile(r"[a-z]{2}-[a-z]{2}")
 
-    convention is 'v2' (APAC 2026-11), 'legacy' (old c1!type_c2!media…) or 'unknown'.
-    fields is {1: 'tw', 2: '261116', ...} keyed by the c-number, values stripped.
+
+def parse(name: str) -> dict:
+    """Parse an ad / file name into {'convention', 'layout', 'fields', 'errors'}.
+
+    convention is 'v2' (APAC c1 country … c10), 'legacy' (old c1!type_c2!media…)
+    or 'unknown'. fields is {1: 'tw', 2: '261123', ...} keyed by the c-number,
+    values stripped. For v2 names the fields are always in the current numbering
+    (8 language pair, 9 description, 10 note); a name written in the 2026-11-16
+    draft order is renumbered and reported with layout 'draft-2026-11'.
     """
     raw = (name or "").strip()
     fields: dict[int, str] = {}
@@ -86,28 +101,40 @@ def parse(name: str) -> dict:
         m = _PART.match(part)
         if m:
             fields[int(m.group(1))] = m.group(2).strip()
-    out = {"name": raw, "convention": "unknown", "fields": fields, "errors": []}
+    out = {"name": raw, "convention": "unknown", "layout": None, "fields": fields, "errors": []}
     if not fields:
         return out
     c1, c2 = fields.get(1, "").lower(), fields.get(2, "").lower()
     if c1 in COUNTRIES and re.fullmatch(r"\d{6}", c2):
         out["convention"] = "v2"
-        out["errors"] = validate(fields)
+        out["layout"] = "current"
+        c8, c10 = fields.get(8, "").lower(), fields.get(10)
+        if not _LANG_SHAPE.fullmatch(c8) and c10 is not None \
+                and (c10 == "" or _LANG_SHAPE.fullmatch(c10.lower())):
+            # draft order: c8 description, c9 note, c10 language pair
+            fields[8], fields[9], fields[10] = c10, fields.get(8, ""), fields.get(9, "")
+            out["layout"] = "draft-2026-11"
+        out["errors"] = validate(fields, require_language=out["layout"] == "current")
     elif c2 in ("video", "image"):
         out["convention"] = "legacy"
+        out["layout"] = "legacy"
     return out
 
 
-def validate(fields: dict[int, str]) -> list[str]:
-    """Return the list of problems with a v2 field set (empty list = valid)."""
+def validate(fields: dict[int, str], require_language: bool = True) -> list[str]:
+    """Return the list of problems with a v2 field set (empty list = valid).
+
+    Fields are in the current numbering. require_language=False is for names in
+    the 2026-11-16 draft order, where the language pair was optional.
+    """
     errs = []
     low = {k: (v or "").strip().lower() for k, v in fields.items()}
     for k in REQUIRED:
-        if not low.get(k):
+        if not low.get(k) and (k != 8 or require_language):
             errs.append(f"c{k} {FIELD_NAMES[k]} is empty")
     for k, v in fields.items():
         if "_" in (v or ""):
-            errs.append(f"c{k} {FIELD_NAMES[k]} contains an underscore")
+            errs.append(f"c{k} {FIELD_NAMES.get(k, '?')} contains an underscore")
     checks = ((1, COUNTRIES), (3, CAMPAIGN_TYPES), (4, FORMATS),
               (5, PRODUCTION_TYPES), (6, VERSIONS))
     for k, allowed in checks:
@@ -115,8 +142,13 @@ def validate(fields: dict[int, str]) -> list[str]:
             errs.append(f"c{k} {FIELD_NAMES[k]} '{fields[k]}' is not one of {'/'.join(allowed)}")
     if low.get(2) and not _valid_yymmdd(low[2]):
         errs.append(f"c2 production_date '{fields[2]}' is not YYMMDD")
-    if low.get(10) and low[10] not in LANGUAGE_PAIRS:
-        errs.append(f"c10 language_pair '{fields[10]}' is not one of {'/'.join(LANGUAGE_PAIRS)}")
+    if low.get(8):
+        if low.get(1) in ("tw", "hk"):
+            allowed = tuple(p for p in LANGUAGE_PAIRS if p.startswith(low[1] + "-"))
+            if low[8] not in allowed:
+                errs.append(f"c8 language_pair '{fields[8]}' is not one of {'/'.join(allowed)}")
+        elif not _LANG_SHAPE.fullmatch(low[8]):
+            errs.append(f"c8 language_pair '{fields[8]}' is not shaped like tw-en")
     return errs
 
 
@@ -137,12 +169,15 @@ def slug(text: str) -> str:
 
 
 def build(fields: dict[int, str]) -> dict:
-    """Build the two final names from c1..c10 values. Values are slugged first."""
+    """Build the two final names from c1..c10 values. Values are slugged first.
+
+    c1..c9 are always written; c10 (note) only when it is not empty.
+    """
     clean = {k: slug(fields.get(k, "")) for k in range(1, 11)}
     if not clean[7]:
         clean[7] = "na"
     errs = validate(clean)
-    body = "_".join(f"c{k}:{clean[k]}" for k in range(1, 11))
+    body = "_".join(f"c{k}:{clean[k]}" for k in range(1, 11) if k < 10 or clean[k])
     return {
         "ad_name": None if errs else body,
         "file_name": None if errs else body.replace(":", "!"),
@@ -154,18 +189,24 @@ def build(fields: dict[int, str]) -> dict:
 def from_notion(row: dict, note: str = "") -> dict:
     """Build names from a roadmap row keyed by Notion property names.
 
-    Accepts the SQL column spelling too ('date:Production Date:start', JSON-array
-    strings for multi-selects).
+    Mirrors the Notion `Ad Name` formula: a `Description` that already holds a
+    full ad name (legacy, or one pasted from the sheet) is the name, as is;
+    otherwise the name is built from the naming properties. Accepts the SQL
+    column spelling too ('date:Production Date:start', JSON-array strings for
+    multi-selects).
     """
+    description = (row.get("Description") or "").strip()
+    pasted = parse(description)
+    if pasted["convention"] != "unknown":
+        return {"ad_name": description, "file_name": description.replace(":", "!"),
+                "fields": pasted["fields"], "errors": pasted["errors"], "source": "description"}
     market = (row.get("Market") or "").split(" ")[0].lower()
     date = row.get("date:Production Date:start") or row.get("Production Date") or ""
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})", date)
     creators = _as_list(row.get("Creator Name"))
     creators = [c for c in creators if c.lower() not in ("n/a", "na")]
-    description = row.get("Description") or ""
-    if parse(description)["convention"] != "unknown":
-        description = ""            # a full legacy name is not a c8 description
-    return build({
+    learning = (row.get("Language Pair") or "").split("-")[-1].lower()
+    res = build({
         1: market,
         2: f"{m.group(1)[2:]}{m.group(2)}{m.group(3)}" if m else "",
         3: row.get("Campaign Type") or "",
@@ -173,10 +214,12 @@ def from_notion(row: dict, note: str = "") -> dict:
         5: row.get("Production Type") or "",
         6: row.get("Version") or "",
         7: "+".join(slug(c) for c in creators),
-        8: description,
-        9: note,
-        10: row.get("Language Pair") or "",
+        8: f"{market}-{learning}" if market and learning else "",
+        9: description,
+        10: note,
     })
+    res["source"] = "fields"
+    return res
 
 
 def _as_list(value) -> list[str]:
@@ -232,13 +275,15 @@ def to_notion(parsed: dict, creator_options=None) -> dict:
                                (5, "Production Type", PRODUCTION_OPTION)):
             if low.get(k) in table:
                 props[prop] = table[low[k]]
-        if low.get(6) in VERSIONS:
-            props["Version"] = low[6]
+        version = "whitelisted" if low.get(6) == "whitelist" else low.get(6)
+        if version in VERSIONS:
+            props["Version"] = version
         creator(f.get(7, ""))
-        if f.get(8):
-            props["Description"] = f[8]
-        if low.get(10) in LANGUAGE_OPTION:
-            props["Language Pair"] = LANGUAGE_OPTION[low[10]]
+        learning = low.get(8, "").split("-")[-1]
+        if learning in LANGUAGE_OPTION:
+            props["Language Pair"] = LANGUAGE_OPTION[learning]
+        if f.get(9):
+            props["Description"] = f[9]
         notes.extend(parsed.get("errors", []))
 
     elif parsed["convention"] == "legacy":
@@ -255,7 +300,7 @@ def to_notion(parsed: dict, creator_options=None) -> dict:
         elif c3 == "influencer":
             props["Production Type"] = "Licensed"
         elif c3 == "whitelist":
-            props["Production Type"], props["Version"] = "Creator", "whitelist"
+            props["Production Type"], props["Version"] = "Creator", "whitelisted"
         elif c3 == "ugc":
             props["Production Type"] = "Creator"
         # Legacy Cate.
@@ -290,27 +335,24 @@ def _dedupe(items) -> list[str]:
 def creative_key(name: str) -> str | None:
     """Stable key for "is this Meta ad the same creative as that row?".
 
-    v2 names: c1..c8 lowercased (c9 note and c10 language pair ignored), so the
-    app-testing and web-scaling copies of one creative share a key.
+    v2 names: c1..c7 and c9 (description), lowercased. c8 language pair and c10
+    note are ignored, so the app-testing and web-scaling copies of one creative
+    share a key, and so do names written in the draft order.
     Legacy names: the whole name, lowercased, whitespace removed, ':' == '!'.
     """
     p = parse(name)
     if p["convention"] == "v2":
-        return "v2|" + "|".join(p["fields"].get(k, "").strip().lower() for k in range(1, 9))
+        return "v2|" + "|".join(p["fields"].get(k, "").strip().lower()
+                                for k in (1, 2, 3, 4, 5, 6, 7, 9))
     if p["convention"] == "legacy":
         return "legacy|" + re.sub(r"\s+", "", p["name"].lower()).replace(":", "!")
     return None
 
 
 def row_key(row: dict) -> str | None:
-    """creative_key for a roadmap row: from its naming fields, else its legacy Description."""
-    legacy = creative_key(row.get("Description") or "")
-    if legacy:
-        return legacy
+    """creative_key for a roadmap row: from a full name in Description, else its naming fields."""
     built = from_notion(row)
-    if built["ad_name"]:
-        return creative_key(built["ad_name"])
-    return None
+    return creative_key(built["ad_name"]) if built["ad_name"] else None
 
 
 def _cli(argv=None) -> int:
@@ -326,10 +368,18 @@ def _cli(argv=None) -> int:
     b.add_argument("--production", required=True)
     b.add_argument("--version", required=True)
     b.add_argument("--creator", default="na")
+    b.add_argument("--language", required=True, help="tw-en, tw-jp, hk-en or hk-jp")
     b.add_argument("--description", required=True)
     b.add_argument("--note", default="")
-    b.add_argument("--language", default="")
+    r = sub.add_parser("row", help="name a roadmap row given as JSON (same result as the Notion Ad Name formula)")
+    r.add_argument("row", help="JSON object keyed by Notion property / SQL column names")
+    r.add_argument("--note", default="", help="c10, e.g. app-testing")
     args = ap.parse_args(argv)
+
+    if args.cmd == "row":
+        res = from_notion(json.loads(args.row), note=args.note)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 1 if res["errors"] or not res["ad_name"] else 0
 
     if args.cmd == "parse":
         out = []
@@ -338,6 +388,7 @@ def _cli(argv=None) -> int:
             mapped = to_notion(parsed)
             out.append({
                 "name": parsed["name"], "convention": parsed["convention"],
+                "layout": parsed["layout"],
                 "fields": {f"c{k}": v for k, v in sorted(parsed["fields"].items())},
                 "notion": mapped["properties"], "errors": parsed["errors"],
                 "creative_key": creative_key(n),
@@ -350,8 +401,8 @@ def _cli(argv=None) -> int:
     if m:
         d = m.group(1)[2:] + m.group(2) + m.group(3)
     res = build({1: args.market, 2: d, 3: args.campaign, 4: args.format, 5: args.production,
-                 6: args.version, 7: args.creator, 8: args.description, 9: args.note,
-                 10: args.language})
+                 6: args.version, 7: args.creator, 8: args.language, 9: args.description,
+                 10: args.note})
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 1 if res["errors"] else 0
 

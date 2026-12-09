@@ -25,7 +25,7 @@ Post the three `counts` blocks and the `new_creator_options` list to Kevin and w
 
 For each entry in `updates`, write the properties under `set`. They are, by construction, empty on the row today. `Creator Name` values listed in `new_creator_options` create a new option; skip those rows' `Creator Name` if Kevin said not to create options.
 
-How legacy names map to the new fields is documented in `docs/naming-convention.md` ("Reading legacy names"). The production-source mapping is a best guess (`ugc` → Creator, `influencer` → Licensed, `whitelist` → Creator + whitelist, `generic` / AI → Inhouse); a human can change any of it afterwards, and the daily sync never overwrites a filled field.
+How legacy names map to the new fields is documented in `docs/naming-convention.md` ("Reading legacy names"). The production-source mapping is a best guess (`ugc` → Creator, `influencer` → Licensed, `whitelist` → Creator + whitelisted, `generic` / AI → Inhouse); a human can change any of it afterwards, and the daily sync never overwrites a filled field.
 
 ## 4. Pause backlog (`plan_pauses.json`)
 

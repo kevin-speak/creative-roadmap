@@ -109,7 +109,7 @@ ORDER BY url LIMIT 100 OFFSET 0
 1. **Winning creatives** — On Air rows with SP ≥ 2, by SP descending: top 8, 🆕 when launched in the last 14 days, plus totals.
 2. **Pause reasons closing soon** — Pause rows with an empty reason: the daily sync sets them to `Other` once they are more than 7 days old. List each with the date it closes and tag its Owner (`notion-get-users`; fallback Kevin). This is the only reminder — there are no nightly pings.
 3. **Creative online log** — rows launched this week, rows paused this week (with reason).
-4. **Naming hygiene** — Ready-to-Test rows that cannot be named yet (list the missing naming fields; `python3 -m roadmap.naming build …` reports them) and On Air rows with no ad ID.
+4. **Naming hygiene** — Ready-to-Test rows that cannot be named yet (list the missing naming fields; the row's `Ad Name` column shows them, and `python3 -m roadmap.naming row '<row JSON>'` reports them) and On Air rows with no ad ID.
 
 Views to link (they exist on the database — recreate with `notion-create-view` only if a fetch of database `b44d9c2c3834497d9f1dcb3e140170c8` shows one missing):
 

@@ -116,7 +116,8 @@ To pause a task: `update_trigger` with `enabled: false`, or the Routines page on
 ```bash
 python3 -m unittest discover -s tests -t .        # naming + audit tests
 python3 -m roadmap.naming parse "<ad name>"       # fields, Notion properties, creative key
-python3 -m roadmap.naming build --help            # build an ad name + file name
+python3 -m roadmap.naming row '<row JSON>'        # name a roadmap row (same as its Ad Name column)
+python3 -m roadmap.naming build --help            # build an ad name + file name from flags
 python3 -m roadmap.audit summary rows.json        # export sanity check (see sql/notion_roadmap_export.sql)
 ```
 

@@ -19,11 +19,11 @@ The roadmap itself lives in Notion ([TW Creative Roadmap 正式版](https://app.
 ## The naming convention in one line
 
 ```
-c1:tw_c2:261116_c3:ongoing_c4:video_c5:creator_c6:original_c7:mip-jenny_c8:peelfruit-phonespeak-v1_c9:app-testing_c10:tw-en
-   country date    campaign   format   production  version    creator      description               note           language
+c1:tw_c2:261116_c3:ongoing_c4:video_c5:creator_c6:original_c7:mip-jenny_c8:tw-en_c9:peelfruit-phonespeak-v1_c10:app-testing
+   country date    campaign   format   production  version    creator      language  description             note (optional)
 ```
 
-Fill the naming fields on the Notion row; the daily sync builds this string when the row reaches Ready-to-Test and posts it to #tw-creative. Launch the ad in Meta under that exact name and the sync binds it to the row the same night.
+Fill the naming fields on the Notion row and its `Ad Name` column shows this string straight away (a formula; `File Name` is the same with `!`). Until the fields are complete it lists what is missing. Launch the ad in Meta under that exact name and the daily sync binds it to the row the same night.
 
 ## What runs
 

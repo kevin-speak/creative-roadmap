@@ -175,7 +175,8 @@ def summary(rows: list[dict]) -> dict:
     by_status = collections.Counter(r.get("Production Status") or "(none)" for r in rows)
     shapes = collections.Counter(naming.parse(r.get("Description") or "")["convention"]
                                  if r.get("Description") else "empty" for r in rows)
-    nameable = sum(1 for r in rows if naming.from_notion(r)["ad_name"])
+    nameable = sum(1 for r in rows
+                   if (b := naming.from_notion(r))["ad_name"] and b["source"] == "fields")
     return {"rows": len(rows), "by_status": dict(by_status),
             "description_convention": dict(shapes), "rows_with_complete_v2_fields": nameable}
 

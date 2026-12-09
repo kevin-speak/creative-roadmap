@@ -30,15 +30,17 @@ All sit under Speak OS → TW/HK Market → Creative.
 
 | Property | Type | Options |
 |---|---|---|
+| `Ad Name` | formula | The Meta ad name, c1–c9, built from the properties below; `⚠️ Missing: …` until they are complete. A `Description` that already holds a full name is shown as is. Not queryable by SQL — build the same string with `python3 -m roadmap.naming row` |
+| `File Name` | formula | `Ad Name` with `!` instead of `:`; empty until the row can be named. Not queryable by SQL |
 | `Market` | select | `TW 🇹🇼` · `HK 🇭🇰` |
 | `Production Date` | date | |
 | `Campaign Type` | select | Ongoing · Promo |
 | `Format` | select | Video · Image · Carousel |
-| `Production Type` | select | Creator · Licensed · Inhouse · Agency · Freelancer · Actor |
-| `Version` | select | original · recut · whitelist · na |
+| `Production Type` | select | Creator · Licensed · Inhouse · Agency · Freelancer |
+| `Version` | select | original · recut · whitelisted · actor · na |
 | `Creator Name` | multi-select | open list; new creators may be added |
-| `Description` | text | c8 of the name. On rows launched before the convention it holds the full legacy Meta ad name |
-| `Language Pair` | select | TW-EN · TW-JP |
+| `Language Pair` | select | TW-EN · TW-JP — the learning language. c8 is the market code plus this (`tw-en`, `hk-jp`) |
+| `Description` | text | c9 of the name. On rows launched before the convention it holds the full legacy Meta ad name |
 
 **Classification** (people)
 
@@ -67,7 +69,9 @@ All sit under Speak OS → TW/HK Market → Creative.
 | `LTV/CAC` | number | |
 | `Influencer Priority`, `License days left` | rollups | Not queryable by SQL; fetch the page to read them |
 
-**Removed in the 2026-11 update** — do not reference: `Name` (now `Item`), `Meta ad ID(s)` (now `Ad ID(s)`), `Ad Name` (legacy names moved to `Description`), `Watch flag`, `Hit ad`, `Learnings`, `Priority`, `Source`. The numbered pillars (`01. Speak 學習路徑` …) no longer exist on the roadmap `Category`; they remain on the Ideas board as `Pillar`.
+**Removed in the 2026-11 update** — do not reference: `Name` (now `Item`), `Meta ad ID(s)` (now `Ad ID(s)`), `Watch flag`, `Hit ad`, `Learnings`, `Priority`, `Source`. The numbered pillars (`01. Speak 學習路徑` …) no longer exist on the roadmap `Category`; they remain on the Ideas board as `Pillar`.
+
+**Changed 2026-12-09:** `Ad Name` came back as a formula and `File Name` was added (never write to either); `Version` `whitelist` became `whitelisted` and gained `actor`; `Production Type` lost `Actor` (an actor is a Version).
 
 ## Ideas board properties the automation writes
 

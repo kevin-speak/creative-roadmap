@@ -23,16 +23,16 @@ Load connector tools with ToolSearch before first use.
 ## Rules that apply to every step
 
 1. **Notion SQL returns at most 100 rows per call.** Every roadmap query in this runbook ends with `ORDER BY url LIMIT 100 OFFSET 0`; repeat with OFFSET 100, 200, … until a page has fewer than 100 rows. Never act on a single page of a paged query — a partial read is how duplicate rows were created before.
-2. **Property names** (2026-11 schema): title `Item`, `Ad ID(s)`, `Description`. There is no `Name`, `Ad Name`, `Meta ad ID(s)`, `Watch flag`, `Hit ad`, `Learnings`, `Priority` or `Source`.
+2. **Property names** (2026-11 schema): title `Item`, `Ad ID(s)`, `Description`. `Ad Name` and `File Name` are formula columns: never write to them, and SQL cannot read them. There is no `Name`, `Meta ad ID(s)`, `Watch flag`, `Hit ad`, `Learnings`, `Priority` or `Source`.
 3. **Options are exact.** Never invent an option for a select. `Creator Name` is the one exception: a creator that is not in the list yet may be written as a new option, spelled as in the ad name.
    - `Production Status`: Plan · Production · Ready-to-Test · On Air · Pause · Archive
    - `SP status`: Testing · Pause · Mid-tier · P1 Winner · P2 Loser · P2 Hit Ad
    - `Pause reason`: Budget Capped · SP Threshold · License Expired · Graduate (Winning) · Fatigue · Campaign End · Other
    - `Market`: `TW 🇹🇼` · `HK 🇭🇰` · `Format`: Video · Image · Carousel · `Campaign Type`: Ongoing · Promo
-   - `Production Type`: Creator · Licensed · Inhouse · Agency · Freelancer · Actor · `Version`: original · recut · whitelist · na
+   - `Production Type`: Creator · Licensed · Inhouse · Agency · Freelancer · `Version`: original · recut · whitelisted · actor · na
    - `Language Pair`: TW-EN · TW-JP · `Legacy Cate.`: Static · Video · Influencer · AI-Gen · Motion · UGC
-4. **Names come from the repo, not from judgement.** To read an ad name, run `python3 -m roadmap.naming parse "<name>" …` (several names per call). It returns the convention (`v2` / `legacy` / `unknown`), the Notion properties the name states, validation errors and a `creative_key`. To produce a name for a row, run `python3 -m roadmap.naming build …`. See `docs/naming-convention.md`.
-5. **Same creative = same `creative_key`.** A row's key comes from its `Description` when that holds a full legacy ad name, otherwise from its naming fields (Market, Production Date, Campaign Type, Format, Production Type, Version, Creator Name, Description). v2 keys ignore c9 (note) and c10, so the app-testing and web-scaling copies of one creative belong on one row.
+4. **Names come from the repo, not from judgement.** To read an ad name, run `python3 -m roadmap.naming parse "<name>" …` (several names per call). It returns the convention (`v2` / `legacy` / `unknown`), the Notion properties the name states, validation errors and a `creative_key`. To produce a name for a row, run `python3 -m roadmap.naming row '<row JSON>'`; it returns the same string as the row's `Ad Name` formula column. See `docs/naming-convention.md`.
+5. **Same creative = same `creative_key`.** A row's key comes from its `Description` when that holds a full ad name, otherwise from its naming fields (Market, Production Date, Campaign Type, Format, Production Type, Version, Creator Name, Description). v2 keys ignore c8 (language pair) and c10 (note), so the app-testing and web-scaling copies of one creative belong on one row.
 6. **Tracked row** = at least one comma-separated token of `Ad ID(s)` matches `^[0-9]{15,}$`. **Refresh scope** = tracked rows that are On Air or Ready-to-Test, or Pause with (`Paused date` within 14 days or `Pause reason` empty). Archive rows and older paused rows are frozen.
 7. **Write discipline.** One `notion-update-page` per row with only the properties that differ, plus `date:Last synced:start` = today (Taipei). No differing property → no write. Never write 0 for CPFT or LTV/CAC. Never overwrite a non-empty human field (`Item`, `Category`, `Owner`, naming fields, `Pause reason`). Dates go through `date:<Property>:start` as `YYYY-MM-DD`.
 8. Never write to Meta or BigQuery. Never delete a page.
@@ -82,11 +82,11 @@ For a row with several ad IDs: sum spend, trials, activity and 7-day figures bef
 1. Key equals an **unbound row's** key → write the ID to `Ad ID(s)`, set `Production Status` = `On Air`, `Launch date` = the ad's `created_time` (Taipei day). *Went live.*
 2. Key equals a **tracked row's** key → append the ID (comma-separated), keep the earliest Launch date. *Merged.* If that row is Pause or Archive, rule c below decides whether it comes back.
 3. Otherwise create a row:
-   - every property under `notion` in the parse output (for a v2 name that includes `Description` = c8; for a legacy name set `Description` = the full ad name instead)
+   - every property under `notion` in the parse output (for a v2 name that includes `Description` = c9; for a legacy name set `Description` = the full ad name instead)
    - `Item` = a short 繁體中文 display name, `[創作者/類型] - 主題`, unique among existing rows
    - `Ad ID(s)`, `Production Status` = `On Air`, `SP status` = `Testing`, `Channel` = `["Meta"]`
    - `Market` from the name, else `HK 🇭🇰` when the campaign name starts with `hk_`, else `TW 🇹🇼`
-   - `Language Pair` from the name, else from `_tw-en_` / `_tw-jp_` in the campaign name
+   - `Language Pair` from the name (the parse output maps `tw-en` / `hk-en` → `TW-EN`, `tw-jp` / `hk-jp` → `TW-JP`), else `TW-JP` when the campaign name contains `-jp_`, else `TW-EN`
    - `Launch date` = created_time (Taipei day), `Last synced` = today
    - Leave `Category`, `Owner`, `Production Date` (unless the name states it) for a human.
    - At most 20 new rows per run, highest 7-day spend first; carry the rest to tomorrow.
@@ -98,7 +98,7 @@ Collect naming problems for the report: v2 names with `errors`, and names the pa
 1. `License Expired` — the row has a license relation and its `License days left` rollup (fetch the page) is ≤ 0.
 2. `Budget Capped` — `campaign_stage` = `testing`, lifetime spend $140–300, and (`activity_total` < 10 or no SP score).
 3. `SP Threshold` — tonight's SP status is `Pause`.
-4. `Graduate (Winning)` — an ACTIVE ad with the same creative_key (or, for legacy names, the same c6 creator and c8 descriptor) runs in a campaign whose name contains `scaling`, `winning` or `cpr` and was created in the last 14 days.
+4. `Graduate (Winning)` — an ACTIVE ad with the same creative_key (or, for legacy names, the same legacy c6 creator and legacy c8 descriptor) runs in a campaign whose name contains `scaling`, `winning` or `cpr` and was created in the last 14 days.
 5. `Fatigue` — `campaign_stage` = `scaling` and `trial_starts_7d` ≥ 5 with `cpft_7d` > 1.3 × lifetime CPFT. Never for testing-campaign ads.
 6. `Campaign End` — five or more rows pause tonight and every ad of this row's `campaign_id` is non-ACTIVE.
 
@@ -168,17 +168,16 @@ For each new request create two linked pages:
 
 Candidates: Ready-to-Test rows with no real ad ID whose `Last edited time` is within the last 3 days. Read each candidate's comments and drop it if one contains `rt-ping-sent`.
 
-For each remaining row, build its name from the row's fields:
+For each remaining row, build its name by passing the row exactly as the SQL returned it (the columns `Market`, `date:Production Date:start`, `Campaign Type`, `Format`, `Production Type`, `Version`, `Creator Name`, `Language Pair`, `Description`):
 
 ```bash
-python3 -m roadmap.naming build --market tw --date 2026-11-16 --campaign ongoing --format video \
-  --production creator --version original --creator "MIP-Jenny" --description "peelfruit-phonespeak-v1" --language tw-en
+python3 -m roadmap.naming row '{"Market": "TW 🇹🇼", "date:Production Date:start": "2026-11-16", "Campaign Type": "Ongoing", "Format": "Video", "Production Type": "Creator", "Version": "original", "Creator Name": "[\"MIP-Jenny\"]", "Language Pair": "TW-EN", "Description": "peelfruit-phonespeak-v1"}'
 ```
 
-(`--market` is `tw` / `hk`; `--creator` is the `Creator Name` values joined with `+`, or `na`; rows whose `Description` holds a full legacy name are announced with that name as it is.)
+The result equals the row's `Ad Name` / `File Name` formula columns in Notion (c1–c9; the marketer appends `_c10:<note>` at launch). A row whose `Description` holds a full name is announced with that name as it is.
 
-- `errors` empty → the row is **ready**: it goes in the report with its `ad_name` (Meta) and `file_name` (designer hand-off).
-- `errors` non-empty → the row is **blocked**: list it with the missing fields. It is announced again once someone fills them (that edit puts it back in the 3-day window).
+- `ad_name` present and `errors` empty → the row is **ready**: it goes in the report with its `ad_name` (Meta) and `file_name` (designer hand-off).
+- `ad_name` null or `errors` non-empty → the row is **blocked**: list it with the missing fields. It is announced again once someone fills them (that edit puts it back in the 3-day window).
 
 After the Slack message is posted, comment `rt-ping-sent <YYYY-MM-DD>` on each **ready** row. Blocked rows get no comment.
 

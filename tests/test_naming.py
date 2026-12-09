@@ -3,7 +3,8 @@ import unittest
 
 from roadmap import audit, naming
 
-SHEET_EXAMPLE = "c1:tw_c2:261116_c3:ongoing_c4:image_c5:creator_c6:original_c7:na_c8:krjp-launch-01-1920x1080_c9:_c10:"
+SHEET_EXAMPLE = "c1:tw_c2:261123_c3:ongoing_c4:video_c5:inhouse_c6:na_c7:audrey_c8:tw-en_c9:abroad-work-vlog-style"
+DRAFT_EXAMPLE = "c1:tw_c2:261116_c3:ongoing_c4:image_c5:creator_c6:original_c7:na_c8:krjp-launch-01-1920x1080_c9:_c10:"
 LEGACY = "c1!UGC_c2!video_c3!ugc_c4!testimonial_c5!ongoing_c6!Hua_c7!method.walking.PhoneSpeak_c8!GRWM-v2-ToeicGold_c9!"
 
 
@@ -12,8 +13,31 @@ class ParseTest(unittest.TestCase):
         p = naming.parse(SHEET_EXAMPLE)
         self.assertEqual(p["convention"], "v2")
         self.assertEqual(p["errors"], [])
-        self.assertEqual(p["fields"][8], "krjp-launch-01-1920x1080")
-        self.assertEqual(p["fields"][10], "")
+        self.assertEqual(p["layout"], "current")
+        self.assertEqual(p["fields"][8], "tw-en")
+        self.assertEqual(p["fields"][9], "abroad-work-vlog-style")
+        self.assertNotIn(10, p["fields"])
+
+    def test_v2_note_and_language_checks(self):
+        p = naming.parse(SHEET_EXAMPLE + "_c10:app-testing")
+        self.assertEqual((p["errors"], p["fields"][10]), ([], "app-testing"))
+        self.assertEqual(naming.creative_key(SHEET_EXAMPLE), naming.creative_key(p["name"]))
+        wrong_market = naming.parse(SHEET_EXAMPLE.replace("c1:tw", "c1:hk"))
+        self.assertTrue(any("c8" in e for e in wrong_market["errors"]))
+        missing = naming.parse(SHEET_EXAMPLE.replace("c8:tw-en", "c8:"))
+        self.assertTrue(any("c8" in e for e in missing["errors"]))
+
+    def test_draft_order_is_renumbered(self):
+        p = naming.parse(DRAFT_EXAMPLE)
+        self.assertEqual((p["convention"], p["layout"], p["errors"]), ("v2", "draft-2026-11", []))
+        self.assertEqual(p["fields"][9], "krjp-launch-01-1920x1080")
+        self.assertEqual((p["fields"][8], p["fields"][10]), ("", ""))
+        full = naming.parse(DRAFT_EXAMPLE.replace("_c9:_c10:", "_c9:app-testing_c10:tw-en"))
+        self.assertEqual((full["fields"][8], full["fields"][10]), ("tw-en", "app-testing"))
+        # the same creative written in either order has one key
+        current = ("c1:tw_c2:261116_c3:ongoing_c4:image_c5:creator_c6:original_c7:na"
+                   "_c8:tw-en_c9:krjp-launch-01-1920x1080")
+        self.assertEqual(naming.creative_key(DRAFT_EXAMPLE), naming.creative_key(current))
 
     def test_v2_file_name_uses_bang(self):
         p = naming.parse(SHEET_EXAMPLE.replace(":", "!"))
@@ -22,7 +46,7 @@ class ParseTest(unittest.TestCase):
                          naming.creative_key(SHEET_EXAMPLE.replace(":", "!")))
 
     def test_v2_reports_bad_option(self):
-        p = naming.parse(SHEET_EXAMPLE.replace("c5:creator", "c5:ugc"))
+        p = naming.parse(SHEET_EXAMPLE.replace("c5:inhouse", "c5:ugc"))
         self.assertEqual(p["convention"], "v2")
         self.assertTrue(any("c5" in e for e in p["errors"]))
 
@@ -43,7 +67,7 @@ class ParseTest(unittest.TestCase):
 
 class NotionMappingTest(unittest.TestCase):
     def test_v2_to_notion(self):
-        name = "c1:hk_c2:261203_c3:promo_c4:video_c5:licensed_c6:recut_c7:Qing_c8:phonespeak-walking_c9:app-testing_c10:tw-en"
+        name = "c1:hk_c2:261203_c3:promo_c4:video_c5:licensed_c6:recut_c7:Qing_c8:hk-en_c9:phonespeak-walking_c10:app-testing"
         props = naming.to_notion(naming.parse(name), ["Qing", "Hua"])["properties"]
         self.assertEqual(props["Market"], "HK 🇭🇰")
         self.assertEqual(props["date:Production Date:start"], "2026-12-03")
@@ -53,7 +77,15 @@ class NotionMappingTest(unittest.TestCase):
         self.assertEqual(props["Version"], "recut")
         self.assertEqual(props["Creator Name"], ["Qing"])
         self.assertEqual(props["Description"], "phonespeak-walking")
-        self.assertEqual(props["Language Pair"], "TW-EN")
+        self.assertEqual(props["Language Pair"], "TW-EN")   # one option per learning language
+
+    def test_version_options(self):
+        for version in ("whitelisted", "actor"):
+            p = naming.parse(SHEET_EXAMPLE.replace("c6:na", "c6:" + version))
+            self.assertEqual(p["errors"], [])
+            self.assertEqual(naming.to_notion(p)["properties"]["Version"], version)
+        actor_type = naming.parse(SHEET_EXAMPLE.replace("c5:inhouse", "c5:actor"))
+        self.assertTrue(any("c5" in e for e in actor_type["errors"]))
 
     def test_legacy_to_notion(self):
         mapped = naming.to_notion(naming.parse(LEGACY), ["hua"])
@@ -76,7 +108,7 @@ class NotionMappingTest(unittest.TestCase):
                          ("Inhouse", "na", "HK 🇭🇰"))
         self.assertNotIn("Creator Name", static)
         wl = pt("c1!UGC_c2!video_c3!whitelist_c4!problemsolution_c5!ongoing_c6!MIP-x_c7!vlog_c8!y_c9!app-cpr")
-        self.assertEqual((wl["Production Type"], wl["Version"]), ("Creator", "whitelist"))
+        self.assertEqual((wl["Production Type"], wl["Version"]), ("Creator", "whitelisted"))
         inf = pt("c1!na_c2!video_c3!influencer_c4!testimonial_c5!ongoing_c6!Kapo_c7!holliestyle_c8!story")
         self.assertEqual((inf["Production Type"], inf["Legacy Cate."]), ("Licensed", "Influencer"))
         ai = pt("c1!UGC_c2!video_c3!ugc_c4!productdemo_c5!ongoing_c6!AI-gen_c7!Outcome_c8!z_c9!web")
@@ -86,15 +118,18 @@ class NotionMappingTest(unittest.TestCase):
 
 class BuildTest(unittest.TestCase):
     def test_build_matches_sheet(self):
-        res = naming.build({1: "tw", 2: "261116", 3: "ongoing", 4: "image", 5: "creator",
-                            6: "original", 7: "na", 8: "krjp-launch-01-1920x1080"})
+        fields = {1: "tw", 2: "261123", 3: "ongoing", 4: "video", 5: "inhouse", 6: "na",
+                  7: "Audrey", 8: "tw-en", 9: "abroad-work-vlog-style"}
+        res = naming.build(fields)
         self.assertEqual(res["ad_name"], SHEET_EXAMPLE)
         self.assertEqual(res["file_name"], SHEET_EXAMPLE.replace(":", "!"))
+        noted = naming.build({**fields, 10: "1920x1080"})
+        self.assertEqual(noted["ad_name"], SHEET_EXAMPLE + "_c10:1920x1080")
 
     def test_build_slugs_and_blocks_missing(self):
         res = naming.build({1: "TW", 2: "261116", 3: "Ongoing", 4: "Video", 5: "Inhouse",
-                            6: "na", 7: "", 8: "Phone Speak_walking v2"})
-        self.assertEqual(res["fields"][8], "phone-speak-walking-v2")
+                            6: "na", 7: "", 8: "TW-EN", 9: "Phone Speak_walking v2"})
+        self.assertEqual(res["fields"][9], "phone-speak-walking-v2")
         self.assertEqual(res["fields"][7], "na")
         self.assertIsNotNone(res["ad_name"])
         self.assertIsNone(naming.build({1: "tw", 2: "261116"})["ad_name"])
@@ -108,13 +143,37 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(
             built["ad_name"],
             "c1:tw_c2:261116_c3:ongoing_c4:video_c5:creator_c6:original_c7:mip-jenny"
-            "_c8:peelfruit-phonespeak-v1_c9:app-testing_c10:tw-en")
-        # the note (c9) does not change which creative it is
+            "_c8:tw-en_c9:peelfruit-phonespeak-v1_c10:app-testing")
+        # the note (c10) does not change which creative it is
         self.assertEqual(naming.row_key(row), naming.creative_key(built["ad_name"]))
+        self.assertNotIn("c10", naming.from_notion(row)["ad_name"])
+
+    def test_from_notion_hk_language_and_creators(self):
+        row = {"Market": "HK 🇭🇰", "Production Date": "2026-12-03", "Campaign Type": "Promo",
+               "Format": "Image", "Production Type": "Inhouse", "Version": "na",
+               "Creator Name": ["n/a"], "Description": " Practice Theory_v2 (Highlights) ",
+               "Language Pair": "TW-JP"}
+        self.assertEqual(
+            naming.from_notion(row)["ad_name"],
+            "c1:hk_c2:261203_c3:promo_c4:image_c5:inhouse_c6:na_c7:na"
+            "_c8:hk-jp_c9:practice-theory-v2-highlights")
+        row["Creator Name"] = ["Nng+Zack", "Bella (Charles)"]
+        self.assertIn("_c7:nng+zack+bella-charles_", naming.from_notion(row)["ad_name"])
+        del row["Language Pair"]
+        missing = naming.from_notion(row)
+        self.assertIsNone(missing["ad_name"])
+        self.assertTrue(any("c8" in e for e in missing["errors"]))
+
+    def test_from_notion_keeps_a_pasted_name(self):
+        row = {"Description": "c1:tw_c2:261123_c3:ongoing_c4:video_c5:inhouse_c6:na_c7:Audrey"
+                              "_c8:tw-en_c9:abroad-work-vlog-style", "Market": "TW 🇹🇼"}
+        built = naming.from_notion(row)
+        self.assertEqual((built["ad_name"], built["source"]), (row["Description"], "description"))
+        self.assertEqual(naming.row_key(row), naming.creative_key(SHEET_EXAMPLE))
 
     def test_row_with_legacy_description_keys_on_it(self):
         row = {"Description": LEGACY, "Market": "TW 🇹🇼"}
-        self.assertIsNone(naming.from_notion(row)["ad_name"])
+        self.assertEqual(naming.from_notion(row)["ad_name"], LEGACY)
         self.assertEqual(naming.row_key(row), naming.creative_key(LEGACY.replace(" ", "")))
         self.assertEqual(naming.creative_key(LEGACY.replace("c4!testimonial", "c4!testimonial ")),
                          naming.creative_key(LEGACY))
